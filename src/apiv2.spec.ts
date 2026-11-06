@@ -11,8 +11,10 @@ import {
   authTransporterAgent,
   bypassesProxy,
   Client,
+  getAccessToken,
   CLI_OAUTH_PROJECT_NUMBER,
   noKeepAliveAgent,
+  setAccessToken,
 } from "./apiv2";
 import { FirebaseError } from "./error";
 import { logger } from "./logger";
@@ -40,6 +42,39 @@ describe("apiv2", () => {
 
   after(() => {
     delete require.cache[require.resolve("./apiv2")];
+  });
+
+  describe("getAccessToken", () => {
+    let original: typeof auth.getAccessToken;
+    beforeEach(() => {
+      original = auth.getAccessToken;
+    });
+    afterEach(() => {
+      (auth as any).getAccessToken = original;
+      setAccessToken();
+    });
+
+    it("should use the token stored while refreshing Application Default Credentials", async () => {
+      // With ADC the refresh goes through requireAuth, which stores the new token with
+      // setAccessToken and has no OAuth tokens to return.
+      (auth as any).getAccessToken = async () => {
+        setAccessToken("refreshed");
+        return undefined;
+      };
+
+      setAccessToken();
+      await expect(getAccessToken()).to.eventually.equal("refreshed");
+    });
+
+    it("should throw a FirebaseError if refreshing does not produce a token", async () => {
+      (auth as any).getAccessToken = async () => undefined;
+
+      setAccessToken();
+      await expect(getAccessToken()).to.eventually.be.rejectedWith(
+        FirebaseError,
+        "Unable to refresh the access token.",
+      );
+    });
   });
 
   describe("request", () => {
